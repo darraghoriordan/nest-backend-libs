@@ -7,6 +7,8 @@ import {
     UseGuards,
     Post,
     Query,
+    ParseUUIDPipe,
+    HttpCode,
     Get,
 } from "@nestjs/common";
 
@@ -25,20 +27,14 @@ import {CreateInvitationDto} from "./dto/create-invitation.dto.js";
 export class InvitationController {
     constructor(private readonly invitationService: InvitationService) {}
 
-    // The following method exists to expose the query string param
-    // but invitation work is kicked off by the auth strategy as it
-    // tries to resolve the correct user there in the middleware
-    // before the request reaches the controller
-
     @Post("accept")
-    @ApiOkResponse()
+    @HttpCode(200)
+    @ApiOkResponse({type: Boolean})
     accept(
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        @Query("invitationId") invitationId: string,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        @Query("invitationId", ParseUUIDPipe) invitationId: string,
         @Request() request: RequestWithUser
-    ): boolean {
-        return true;
+    ): Promise<boolean> {
+        return this.invitationService.accept(invitationId, request.user);
     }
 
     // this id here feels a bit backwards

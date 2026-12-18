@@ -28,9 +28,8 @@ export class UserApiKey {
     @Index()
     public uuid!: string;
 
-    @ApiProperty()
-    @Column({unique: true})
-    apiKey!: string;
+    @Column({name: "apiKey", unique: true, select: false})
+    keyDigest!: string;
 
     @ApiProperty()
     @Column()
@@ -50,4 +49,9 @@ export class UserApiKey {
     @UpdateDateColumn()
     @ApiProperty()
     updateDate!: Date;
+}
+
+export class IssuedApiKey extends UserApiKey {
+    @ApiProperty()
+    apiKey!: string;
 }

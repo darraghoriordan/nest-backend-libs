@@ -1,12 +1,5 @@
-import * as yargs from "yargs";
-import {exec} from "child_process";
-
-import util from "util";
-import path from "path";
-import url from "url";
-/**
- * Generates a new migration file with sql needs to be executed to update schema.
- */
+import type * as yargs from "yargs";
+import {generateClient} from "../generate-client.js";
 
 interface ArgumentsType {
     o: string;
@@ -20,8 +13,7 @@ export class WriteApiClientCommand implements yargs.CommandModule<
     ArgumentsType
 > {
     command = "api:write-client";
-    describe =
-        "Generates a new api client and installs it into frontend and integration test apps.";
+    describe = "Generates and builds a TypeScript API client.";
 
     builder(args: yargs.Argv) {
         return args
@@ -48,31 +40,8 @@ export class WriteApiClientCommand implements yargs.CommandModule<
     }
 
     async handler(
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        args: yargs.ArgumentsCamelCase<any> // this breaks if i use ArgumentsType but change back for dev
+        args: yargs.ArgumentsCamelCase<ArgumentsType>
     ): Promise<void> {
-        // call the script
-        console.log(
-            "Starting api client write. Please be patient. This might take a minute..."
-        );
-        const execPromise = util.promisify(exec);
-        const commandArguments = [
-            args.o,
-            args.fePath,
-            args.itPath,
-            args.packageName,
-        ];
-        // if i ever use modules later
-        // const __dirname = dirname(fileURLToPath(import.meta.url));
-
-        const scriptPath = path.join(
-            path.dirname(url.fileURLToPath(import.meta.url)),
-            "../../open-api-generation/generate.sh"
-        );
-        const result = await execPromise(
-            `${scriptPath} ${commandArguments.join(" ")}`
-        );
-
-        console.log(result.stdout);
+        await generateClient(args.o, args.packageName);
     }
 }

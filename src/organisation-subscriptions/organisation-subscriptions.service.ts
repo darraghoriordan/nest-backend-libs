@@ -126,10 +126,15 @@ export class OrganisationSubscriptionService {
                             subRecord.millerPaymentReferenceUuid ?? ""
                         );
 
+                    if (!paymentReference?.organisationUuid) {
+                        throw new NotFoundException(
+                            "Payment reference has no associated organisation"
+                        );
+                    }
                     org =
                         (await this.orgRepo.findOne({
                             where: {
-                                uuid: paymentReference?.organisationUuid,
+                                uuid: paymentReference.organisationUuid,
                             },
                         })) ?? undefined;
                 } else {

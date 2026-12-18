@@ -11,8 +11,21 @@ jobs:
             issues: write # to be able to comment on released issues
             pull-requests: write # to be able to comment on released pull requests
             id-token: write # to enable use of OIDC for trusted publishing and npm provenance
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_PASSWORD: postgres
+                ports: ["5432:5432"]
+                options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+            redis:
+                image: redis:7.4
+                ports: ["6379:6379"]
+                options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
         steps:
             - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
+              with:
+                  fetch-depth: 0
             - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6
               with:
                   node-version-file: ".nvmrc"
@@ -22,12 +35,18 @@ jobs:
               name: Install pnpm
               id: pnpm-install
               with:
-                  version: 11.27.0
                   run_install: false
             - name: Install dependencies
               run: pnpm install --frozen-lockfile -r
+            - run: pnpm run lint
+            - run: pnpm run typecheck
             - run: pnpm run test
             - run: pnpm run build
+            - run: pnpm run test:dist
+            - run: pnpm run test:integration
+              env:
+                  NBL_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+                  NBL_TEST_REDIS_URL: redis://127.0.0.1:6379
             - name: Release
               env:
                   GH_TOKEN: ${{ github.token }}

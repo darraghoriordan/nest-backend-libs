@@ -45,7 +45,7 @@ export class SqliteTypeOrmConfigurationProvider {
         });
 
         return {
-            type: "sqlite",
+            type: "better-sqlite3",
             database: databasePath,
             logging: false,
             migrationsTableName: "migrations",

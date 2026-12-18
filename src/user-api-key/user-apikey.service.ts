@@ -1,8 +1,10 @@
+import {User} from "../user/entities/user.entity.js";
 import {Injectable, NotFoundException} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {nanoid} from "nanoid";
 import {Repository} from "typeorm";
-import {UserApiKey} from "./userApiKey.entity.js";
+import {digestApiKey} from "./digest-api-key.js";
+import {IssuedApiKey, UserApiKey} from "./userApiKey.entity.js";
 
 @Injectable()
 export class UserApiKeyService {
@@ -21,7 +23,7 @@ export class UserApiKeyService {
     }
     async findOneByKey(apiKey: string): Promise<UserApiKey> {
         return this.repository.findOneOrFail({
-            where: {apiKey},
+            where: {keyDigest: digestApiKey(apiKey), user: {blocked: false}},
             relations: {
                 user: true,
             },
@@ -44,7 +46,7 @@ export class UserApiKeyService {
     async refreshKeyValue(
         uuid: string,
         currentUserUuid: string
-    ): Promise<UserApiKey> {
+    ): Promise<IssuedApiKey> {
         const userApiKey = await this.repository.findOneBy({
             uuid,
             user: {uuid: currentUserUuid},
@@ -53,21 +55,33 @@ export class UserApiKeyService {
             throw new NotFoundException();
         }
 
-        userApiKey.apiKey = "mKey_" + nanoid();
-
-        return this.repository.save(userApiKey);
+        return this.issue(userApiKey);
     }
 
     async createKey(
         currentUserId: number,
         description: string
-    ): Promise<UserApiKey> {
+    ): Promise<IssuedApiKey> {
         const userApiKey = new UserApiKey();
         userApiKey.description = description;
-        userApiKey.userId = currentUserId;
-        userApiKey.apiKey = "mKey_" + nanoid();
+        userApiKey.user = new User();
+        userApiKey.user.id = currentUserId;
+        return this.issue(userApiKey);
+    }
 
-        return this.repository.save(userApiKey);
+    private async issue(record: UserApiKey): Promise<IssuedApiKey> {
+        const apiKey = "mKey_" + nanoid(32);
+        record.keyDigest = digestApiKey(apiKey);
+        const saved = await this.repository.save(record);
+        return Object.assign(new IssuedApiKey(), {
+            id: saved.id,
+            uuid: saved.uuid,
+            description: saved.description,
+            createdDate: saved.createdDate,
+            updateDate: saved.updateDate,
+            userId: saved.userId,
+            apiKey,
+        });
     }
 
     async remove(uuid: string, currentUserUuid: string): Promise<boolean> {

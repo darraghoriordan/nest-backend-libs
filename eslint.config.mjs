@@ -70,6 +70,19 @@ export default defineConfig(
     },
     eslintNestJs.configs.flatRecommended,
     {
+        // Nest uses classes to describe plain response DTOs and bootstrap options.
+        files: [
+            "src/**/*.controller.ts",
+            "src/stripe-client/controllers/stripe-webhook-controller.ts",
+            "src/**/services/*stripe-checkout.service.ts",
+            "src/root-app/app.service.ts",
+            "src/root-app/core-app.module.ts",
+        ],
+        rules: {
+            "@typescript-eslint/no-unsafe-class-instance-assignment": "off",
+        },
+    },
+    {
         rules: {
             // Disabled because this rule doesn't understand forRootAsync dynamic module patterns
             // which this library now uses extensively

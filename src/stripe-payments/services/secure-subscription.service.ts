@@ -69,7 +69,7 @@ export class SecureSubscriptionService {
                     active: record.validUntil > new Date(),
                 },
                 {
-                    jobId: `subscription-activation:${record.uuid}:${String(record.validUntil.getTime())}`,
+                    jobId: `subscription-activation-${record.uuid}-${String(record.validUntil.getTime())}`,
                     attempts: 5,
                     backoff: {type: "exponential", delay: 2_000},
                     removeOnComplete: {age: 86_400, count: 10_000},
@@ -79,33 +79,6 @@ export class SecureSubscriptionService {
         }
 
         return record;
-    }
-
-    async revokeCustomerPayments(
-        customerId: string,
-        input: Pick<
-            SecureSubscriptionInput,
-            "stripeEventId" | "stripeEventCreatedAt" | "stripeStatus"
-        >
-    ): Promise<void> {
-        const records = await this.findByCustomerId(customerId, "payment");
-        for (const record of records) {
-            await this.save({
-                paymentSystemTransactionId: record.paymentSystemTransactionId,
-                paymentSystemProductId: record.paymentSystemProductId,
-                paymentSystemCustomerId: record.paymentSystemCustomerId,
-                paymentSystemCustomerEmail: record.paymentSystemCustomerEmail,
-                paymentSystemMode: "payment",
-                paymentSystemName: "stripe",
-                validUntil: new Date(),
-                internalSku: record.internalSku,
-                productDisplayName: record.productDisplayName,
-                organisationUuid: record.organisation.uuid,
-                stripeEventId: input.stripeEventId,
-                stripeEventCreatedAt: input.stripeEventCreatedAt,
-                stripeStatus: input.stripeStatus,
-            });
-        }
     }
 
     async revokePayment(
@@ -175,8 +148,11 @@ export class SecureSubscriptionService {
                     if (
                         record &&
                         state &&
-                        (state.lastStripeEventCreatedAt >
-                            input.stripeEventCreatedAt ||
+                        ((record.paymentSystemMode === "payment" &&
+                            ["refunded", "disputed"].includes(state.status) &&
+                            input.stripeStatus === "paid") ||
+                            state.lastStripeEventCreatedAt >
+                                input.stripeEventCreatedAt ||
                             isDuplicateEvent)
                     ) {
                         return {

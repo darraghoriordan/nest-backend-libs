@@ -1,12 +1,14 @@
 import {
+    BadRequestException,
+    ConflictException,
     ForbiddenException,
     Injectable,
     NotFoundException,
 } from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
-import {Repository} from "typeorm";
+import {EntityManager, Repository} from "typeorm";
 import {Invitation} from "../invitations/entities/invitation.entity.js";
-import {Roles} from "../organisation/dto/RolesEnum.js";
+
 import {MembershipRole} from "../organisation/entities/member-role.entity.js";
 import {Organisation} from "../organisation/entities/organisation.entity.js";
 import {CreateUpdateMembershipDto} from "./dtos/create-membership-dto.js";
@@ -18,9 +20,7 @@ export class OrganisationMembershipsService {
         @InjectRepository(Organisation)
         private orgRepo: Repository<Organisation>,
         @InjectRepository(OrganisationMembership)
-        private membershipRepo: Repository<OrganisationMembership>,
-        @InjectRepository(Invitation)
-        private invitationRepo: Repository<Invitation>
+        private membershipRepo: Repository<OrganisationMembership>
     ) {}
     private notFoundMessage =
         "Organisation not found or you are not owner of it";
@@ -41,7 +41,11 @@ export class OrganisationMembershipsService {
         });
 
         // is the user a member of the organisation?
-        const isAMember = memberships.some((m) => m.user.id === currentUserId);
+        const isAMember = memberships.some(
+            (m) =>
+                m.userId === currentUserId &&
+                m.roles?.some((r) => r.name === "owner" || r.name === "member")
+        );
 
         if (!isAMember) {
             throw new ForbiddenException(
@@ -51,75 +55,79 @@ export class OrganisationMembershipsService {
 
         return memberships;
     }
-    async createOrUpdate(
-        orgUuid: string,
-        createOmDto: CreateUpdateMembershipDto,
-        currentUserId: number
-    ): Promise<Organisation> {
-        // find the org
-        const org = await this.orgRepo.findOne({
-            where: {
-                uuid: orgUuid,
-            },
-            relations: {
-                memberships: {
-                    roles: true,
-                },
-            },
+    private async lockOrganisation(
+        manager: EntityManager,
+        uuid: string,
+        userId: number
+    ) {
+        const org = await manager.findOne(Organisation, {
+            where: {uuid},
+            lock: {mode: "pessimistic_write"},
         });
-        if (!org) {
-            throw new NotFoundException(this.notFoundMessage);
-        }
-        // check if the user is allowed to work with memberships
-        this.currentUserIsOwnerGuard(org, currentUserId);
-
-        // existing membership for this user?
-        const existingMembership = org.memberships?.find(
-            (m) => m.user.id === createOmDto.userId
+        if (!org) throw new NotFoundException(this.notFoundMessage);
+        const members = await manager.find(OrganisationMembership, {
+            where: {organisationId: org.id},
+            relations: {roles: true, invitations: true, user: true},
+        });
+        const owners = members.filter(
+            (m) =>
+                m.roles?.some((r) => r.name === "owner") &&
+                (m.user as typeof m.user | null)?.blocked === false
         );
-        if (existingMembership) {
-            // add all roles to the existing membership
-            for (const role of createOmDto.roles) {
-                const existingRole = existingMembership.roles?.find(
-                    (r) => r.name === role
-                );
-                if (!existingRole) {
-                    const newRole = new MembershipRole();
-                    newRole.name = role;
-                    existingMembership.roles?.push(newRole);
-                }
-            }
-            // remove all roles that are not in the DTO
-            existingMembership.roles = existingMembership.roles?.filter((r) =>
-                createOmDto.roles.includes(r.name)
-            );
-        } else {
-            // create a new membership
-            const newMembership = new OrganisationMembership();
-            newMembership.userId = createOmDto.userId;
-            for (const role of createOmDto.roles) {
-                const newRole = new MembershipRole();
-                newRole.name = role;
-                newMembership.roles?.push(newRole);
-            }
-            org.memberships?.push(newMembership);
-        }
-
-        return await this.orgRepo.save(org);
+        if (!owners.some((m) => m.userId === userId))
+            throw new NotFoundException(this.notFoundMessage);
+        return {org, members, owners};
     }
 
-    private currentUserIsOwnerGuard(org: Organisation, currentUserId: number) {
-        const membership = org.memberships?.find(
-            (m) =>
-                m.user.id === currentUserId &&
-                // eslint-disable-next-line @typescript-eslint/no-unsafe-enum-comparison
-                m.roles?.some((r) => r.name === Roles.owner)
-        );
-        if (!membership) {
-            throw new NotFoundException(
-                "You are not allowed to add a member to this organisation"
-            );
+    async createOrUpdate(
+        orgUuid: string,
+        dto: CreateUpdateMembershipDto,
+        currentUserId: number
+    ): Promise<Organisation> {
+        const roles = new Set(dto.roles);
+        if (
+            !roles.size ||
+            [...roles].some((role) => role !== "member" && role !== "owner")
+        ) {
+            throw new BadRequestException("Invalid membership roles");
         }
+        return this.orgRepo.manager.transaction(async (manager) => {
+            const {org, members, owners} = await this.lockOrganisation(
+                manager,
+                orgUuid,
+                currentUserId
+            );
+            const existing = members.find((m) => m.userId === dto.userId);
+            if (existing?.roles?.some((r) => r.name === "invited"))
+                throw new ConflictException("Accept the invitation first");
+            if (
+                !roles.has("owner") &&
+                owners.length === 1 &&
+                owners[0].userId === dto.userId
+            ) {
+                throw new ConflictException("Assign another owner first");
+            }
+            const membership =
+                existing ??
+                manager.create(OrganisationMembership, {
+                    userId: dto.userId,
+                    organisationId: org.id,
+                });
+            for (const role of membership.roles ?? []) {
+                if (!roles.has(role.name))
+                    await manager.delete(MembershipRole, role.id);
+            }
+            membership.roles = [...roles].map(
+                (name) =>
+                    membership.roles?.find((r) => r.name === name) ??
+                    manager.create(MembershipRole, {name})
+            );
+            await manager.save(membership);
+            return manager.findOneOrFail(Organisation, {
+                where: {id: org.id},
+                relations: {memberships: {roles: true}},
+            });
+        });
     }
 
     async remove(
@@ -127,35 +135,20 @@ export class OrganisationMembershipsService {
         membershipUuid: string,
         currentUserId: number
     ): Promise<void> {
-        // find the org
-        const org = await this.orgRepo.findOne({
-            where: {
-                uuid: orgUuid,
-            },
-            relations: {
-                memberships: {
-                    roles: true,
-                },
-            },
+        await this.orgRepo.manager.transaction(async (manager) => {
+            const {members, owners} = await this.lockOrganisation(
+                manager,
+                orgUuid,
+                currentUserId
+            );
+            const membership = members.find((m) => m.uuid === membershipUuid);
+            if (!membership)
+                throw new NotFoundException("Membership not found");
+            if (owners.length === 1 && owners[0].id === membership.id)
+                throw new ConflictException("Assign another owner first");
+            if (membership.invitations?.length)
+                await manager.softRemove(Invitation, membership.invitations);
+            await manager.softRemove(membership);
         });
-        if (!org) {
-            throw new NotFoundException(this.notFoundMessage);
-        }
-        // check if the user is allowed to work with memberships
-        this.currentUserIsOwnerGuard(org, currentUserId);
-
-        // remove the membership
-        const membership = org.memberships?.find(
-            (m) => m.uuid === membershipUuid
-        );
-        if (!membership) {
-            throw new NotFoundException("Membership not found");
-        }
-        // cascade to invitations
-        if (membership.invitations) {
-            await this.invitationRepo.softRemove(membership.invitations);
-        }
-
-        await this.membershipRepo.softRemove(membership);
     }
 }

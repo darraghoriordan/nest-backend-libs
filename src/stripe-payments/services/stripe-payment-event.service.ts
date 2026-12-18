@@ -1,8 +1,13 @@
-import {Injectable, Logger} from "@nestjs/common";
+import {
+    ConflictException,
+    Injectable,
+    Logger,
+    NotFoundException,
+} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {Queue} from "bullmq";
 import {InjectQueue} from "@nestjs/bullmq";
-import {Repository} from "typeorm";
+import {In, Repository} from "typeorm";
 import Stripe from "stripe";
 import {StripeCheckoutEvent} from "../entities/stripe-payment-event.entity.js";
 import {StripePaymentsTelemetryService} from "./stripe-payments-telemetry.service.js";
@@ -86,7 +91,7 @@ export class StripePaymentEventService {
         }
 
         const jobId = existingJob
-            ? `${this.getBaseJobId(event.id)}:retry:${String(Date.now())}`
+            ? `${this.getBaseJobId(event.id)}-retry-${String(Date.now())}`
             : this.getBaseJobId(event.id);
         await this.eventQueue.add("stripe-event", event, {
             jobId,
@@ -135,7 +140,7 @@ export class StripePaymentEventService {
             {
                 status: "processed",
                 processedAt: new Date(),
-                errorMessage: undefined,
+                errorMessage: () => "NULL",
             }
         );
     }
@@ -164,26 +169,50 @@ export class StripePaymentEventService {
         });
     }
 
-    async replay(eventId: string): Promise<void> {
+    async replay(eventId: string, actorUuid: string): Promise<void> {
         const paymentEvent = await this.eventRepository.findOne({
             where: {stripeEventId: eventId},
         });
         if (!paymentEvent) {
-            throw new Error("Stripe event not found");
+            throw new NotFoundException("Stripe event not found");
         }
-        paymentEvent.status = "received";
-        paymentEvent.errorMessage = undefined;
-        await this.eventRepository.save(paymentEvent);
-        await this.eventQueue.add("stripe-event", paymentEvent.stripeData, {
-            jobId: `${this.getBaseJobId(eventId)}:manual:${String(Date.now())}`,
-            attempts: 8,
-            backoff: {type: "exponential", delay: 5_000},
-            removeOnComplete: {age: 86_400, count: 10_000},
-            removeOnFail: {age: 604_800, count: 10_000},
-        });
+        const replayedAt = new Date();
+        const result = await this.eventRepository.update(
+            {stripeEventId: eventId, status: In(["processed", "failed"])},
+            {
+                status: "received",
+                lastReplayedBy: actorUuid,
+                lastReplayedAt: replayedAt,
+                errorMessage: () => "NULL",
+                processedAt: () => "NULL",
+                processingStartedAt: () => "NULL",
+            }
+        );
+        if (result.affected !== 1)
+            throw new ConflictException("Event already queued or processing");
+        this.logger.log({eventId, actorUuid}, "Stripe replay requested");
+        try {
+            await this.eventQueue.add("stripe-event", paymentEvent.stripeData, {
+                jobId: `${this.getBaseJobId(eventId)}-manual-${String(Date.now())}`,
+                attempts: 8,
+                backoff: {type: "exponential", delay: 5_000},
+                removeOnComplete: {age: 86_400, count: 10_000},
+                removeOnFail: {age: 604_800, count: 10_000},
+            });
+        } catch (error) {
+            await this.eventRepository.update(
+                {
+                    stripeEventId: eventId,
+                    status: "received",
+                    lastReplayedAt: replayedAt,
+                },
+                {status: "failed", errorMessage: "Replay queue unavailable"}
+            );
+            throw error;
+        }
     }
 
     private getBaseJobId(eventId: string): string {
-        return `stripe-event:${eventId}`;
+        return `stripe-event-${eventId}`;
     }
 }

@@ -80,16 +80,16 @@ export class UserService {
                 },
             },
         });
-        if (
-            user.memberships?.some((m) =>
-                currentUser.memberships?.some(
-                    (cu) => cu.organisationId === m.organisationId
-                )
-            )
-        ) {
-            return user;
-        }
-        throw new NotFoundException();
+        const shared = new Set(
+            currentUser.memberships?.map((m) => m.organisationId)
+        );
+        user.memberships = user.memberships?.filter(
+            (m) =>
+                shared.has(m.organisationId) &&
+                m.roles?.some((r) => r.name === "owner" || r.name === "member")
+        );
+        if (!user.memberships?.length) throw new NotFoundException();
+        return user;
     }
 
     async findOne(id: number) {
@@ -144,15 +144,15 @@ export class UserService {
 
         if (!currentUser.permissions.includes("modify:all")) {
             this.isCurrentUserGuard(uuid, currentUser.uuid, "update");
-            if (
-                user.memberships?.some((m) =>
-                    m.roles?.some((r) => r.name === Roles.owner.toString())
-                )
-            ) {
-                throw new ConflictException(
-                    "Can't remove the owner of an organisation. Assign a new owner first."
-                );
-            }
+        }
+        if (
+            user.memberships?.some((m) =>
+                m.roles?.some((r) => r.name === Roles.owner.toString())
+            )
+        ) {
+            throw new ConflictException(
+                "Can't remove the owner of an organisation. Assign a new owner first."
+            );
         }
 
         return this.repository.softRemove(user);

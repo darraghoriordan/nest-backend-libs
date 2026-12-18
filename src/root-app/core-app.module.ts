@@ -105,6 +105,9 @@ export class CoreModule {
                                 redact: {
                                     paths: [
                                         "req.headers.authorization",
+                                        "req.headers.cookie",
+                                        'req.headers["Cookie"]',
+                                        'res.headers["set-cookie"]',
                                         'req.headers["Authorization"]',
                                     ],
                                     censor: "[REDACTED]",

@@ -177,6 +177,13 @@ export class StripePaymentFulfillmentService {
             stripeStatus:
                 configuredProduct.mode === "subscription" ? "active" : "paid",
         };
+        const stripePaymentIntentId = this.getId(session.payment_intent);
+        if (configuredProduct.mode === "payment" && stripePaymentIntentId) {
+            await this.attemptRepository.update(
+                {stripeSessionId: session.id},
+                {stripePaymentIntentId}
+            );
+        }
         await this.entitlementStore.save(input);
     }
 
@@ -211,14 +218,9 @@ export class StripePaymentFulfillmentService {
 
     private async processInvoiceEvent(event: Stripe.Event): Promise<void> {
         const invoice = event.data.object as Stripe.Invoice;
-        const parent = invoice.parent as {
-            type?: string;
-            subscription?: string | Stripe.Subscription;
-        } | null;
-        const subscriptionId =
-            parent?.type === "subscription_details"
-                ? this.getSubscriptionId(parent.subscription)
-                : undefined;
+        const subscriptionId = this.getSubscriptionId(
+            invoice.parent?.subscription_details?.subscription
+        );
         if (!subscriptionId) {
             return;
         }
@@ -228,6 +230,8 @@ export class StripePaymentFulfillmentService {
 
     private async processRefundEvent(event: Stripe.Event): Promise<void> {
         const charge = event.data.object as Stripe.Charge;
+        // Partial refunds leave the purchased entitlement active.
+        if (!charge.refunded) return;
         await this.revokeChargeEntitlement(charge, event, "refunded");
     }
 
@@ -252,34 +256,39 @@ export class StripePaymentFulfillmentService {
             stripeStatus: status,
         } as const;
         const paymentIntentId = this.getId(charge.payment_intent);
-        if (paymentIntentId) {
-            const paymentIntent =
-                await this.stripe.paymentIntents.retrieve(paymentIntentId);
-            const paymentIntentMetadata = paymentIntent.metadata as Partial<
-                Record<string, string>
-            >;
-            const checkoutAttemptId = paymentIntentMetadata.checkoutAttemptId;
-            if (/^\d+$/.test(checkoutAttemptId ?? "")) {
-                const attempt = await this.attemptRepository.findOne({
-                    where: {id: Number(checkoutAttemptId)},
-                });
-                if (attempt?.stripeSessionId) {
-                    const revoked = await this.entitlementStore.revokePayment(
-                        attempt.stripeSessionId,
-                        input
-                    );
-                    if (revoked) {
-                        return;
-                    }
-                }
+        if (!paymentIntentId)
+            throw new Error("Missing payment intent for reconciliation");
+        const attempt = await this.attemptRepository.findOne({
+            where: {stripePaymentIntentId: paymentIntentId, mode: "payment"},
+        });
+        let sessionId = attempt?.stripeSessionId;
+        if (!sessionId) {
+            // Older and out-of-order charges may predate the local mapping.
+            const sessions = await this.stripe.checkout.sessions.list({
+                payment_intent: paymentIntentId,
+                limit: 2,
+            });
+            const [session] = sessions.data;
+            if (
+                sessions.data.length === 1 &&
+                !sessions.has_more &&
+                session.mode === "payment" &&
+                this.getId(session.payment_intent) === paymentIntentId
+            ) {
+                sessionId = session.id;
+                await this.attemptRepository.update(
+                    {stripeSessionId: sessionId},
+                    {stripePaymentIntentId: paymentIntentId}
+                );
             }
         }
-
-        const customerId = getCustomer(charge.customer).id;
-        if (customerId !== "unknown") {
-            await this.entitlementStore.revokeCustomerPayments(
-                customerId,
-                input
+        if (
+            !sessionId ||
+            !(await this.entitlementStore.revokePayment(sessionId, input))
+        ) {
+            // The durable inbox retains failures for retry and manual reconciliation.
+            throw new Error(
+                "No matching one-time entitlement for charge " + charge.id
             );
         }
     }

@@ -1,5 +1,5 @@
 import {describe, it, expect, beforeEach} from "vitest";
-import SubscriptionRecordMapper from "./subscriptionRecord.mapper";
+import SubscriptionRecordMapper from "./subscriptionRecord.mapper.js";
 
 describe("SubscriptionRecordMapper", () => {
     let mapper: SubscriptionRecordMapper;

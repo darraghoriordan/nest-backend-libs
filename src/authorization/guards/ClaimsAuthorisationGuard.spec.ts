@@ -1,7 +1,7 @@
 import {describe, it, expect, beforeEach, vi} from "vitest";
 import {ExecutionContext} from "@nestjs/common";
 import {Reflector} from "@nestjs/core";
-import {ClaimsAuthorisationGuard} from "./ClaimsAuthorisationGuard";
+import {ClaimsAuthorisationGuard} from "./ClaimsAuthorisationGuard.js";
 
 describe("ClaimsAuthorisationGuard", () => {
     let guard: ClaimsAuthorisationGuard;

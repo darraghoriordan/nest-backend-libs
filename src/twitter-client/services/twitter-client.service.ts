@@ -1,4 +1,3 @@
- 
 import {Inject, Injectable, Logger} from "@nestjs/common";
 //import {EUploadMimeType, TwitterApiReadWrite} from "twitter-api-v2";
 import type {TwitterApiReadWrite, EUploadMimeType} from "twitter-api-v2";
@@ -17,9 +16,9 @@ export class TwitterClientService {
         bytes: string,
         type: EUploadMimeType
     ): Promise<string> {
-        return this.clientInstance.v1.uploadMedia(
+        return this.clientInstance.v2.uploadMedia(
             Buffer.from(bytes, "binary"),
-            {mimeType: type}
+            {media_type: type}
         );
     }
 

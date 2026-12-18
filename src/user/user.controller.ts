@@ -75,7 +75,7 @@ export class UserController {
             // eslint-disable-next-line @typescript-eslint/no-misused-spread
             ...result,
             activeSubscriptionProductKeys: [...activePaidForProducts],
-            memberships: request.user.memberships ?? [],
+            memberships: result.memberships ?? [],
         });
     }
 

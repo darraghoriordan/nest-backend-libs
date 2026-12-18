@@ -56,10 +56,6 @@ export interface StripePaymentsEntitlementStore {
         paymentSystemTransactionId: string
     ): Promise<StripePaymentsEntitlement | null>;
     save(input: StripePaymentsEntitlementInput): Promise<void>;
-    revokeCustomerPayments(
-        customerId: string,
-        input: StripePaymentsRevocationInput
-    ): Promise<void>;
     revokePayment(
         paymentSystemTransactionId: string,
         input: StripePaymentsRevocationInput

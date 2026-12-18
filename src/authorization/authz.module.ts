@@ -6,7 +6,6 @@ import {UserValidationService} from "./services/UserValidation.service.js";
 import {TypeOrmModule} from "@nestjs/typeorm";
 import {User} from "../user/entities/user.entity.js";
 import {ApiKeyStrategy} from "./strategies/apikeystrategy.js";
-import {Invitation} from "../invitations/entities/invitation.entity.js";
 import {
     AUTHZ_MODULE_OPTIONS,
     AuthzModuleAsyncOptions,
@@ -28,7 +27,7 @@ export class AuthzModule {
             imports: [
                 ...(options.imports ?? []),
                 PassportModule.register({defaultStrategy: "jwt"}),
-                TypeOrmModule.forFeature([User, Invitation]),
+                TypeOrmModule.forFeature([User]),
             ],
             providers: [
                 {

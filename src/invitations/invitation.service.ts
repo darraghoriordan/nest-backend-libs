@@ -7,7 +7,9 @@ import {
     Logger,
 } from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
-import {DataSource, IsNull, MoreThan, Repository} from "typeorm";
+import {normalizedEmail} from "../authorization/services/application-user.js";
+import {Organisation} from "../organisation/entities/organisation.entity.js";
+import {DataSource, IsNull, MoreThan, Not, Repository} from "typeorm";
 import {Roles} from "../organisation/dto/RolesEnum.js";
 import {CreateInvitationDto} from "./dto/create-invitation.dto.js";
 import {Invitation} from "./entities/invitation.entity.js";
@@ -30,6 +32,100 @@ export class InvitationService {
         private readonly configService: InvitationsConfigurationService,
         private readonly dataSource: DataSource
     ) {}
+
+    async accept(code: string, user: RequestUser): Promise<boolean> {
+        if (!user.emailVerified || user.blocked) throw new ForbiddenException();
+        return this.dataSource.transaction(async (manager) => {
+            const invitations = manager.getRepository(Invitation);
+            const invitation = await invitations.findOne({
+                where: {
+                    uuid: code,
+                    acceptedOn: IsNull(),
+                    expiresOn: MoreThan(new Date()),
+                },
+                relations: {organisationMembership: {user: true, roles: true}},
+            });
+            if (
+                !invitation ||
+                normalizedEmail(invitation.emailAddress) !==
+                    normalizedEmail(user.email)
+            ) {
+                throw new ForbiddenException("Invitation unavailable");
+            }
+            // Soft-deleted relations are absent even when the foreign key is set.
+            const membership =
+                invitation.organisationMembership as OrganisationMembership | null;
+            if (!membership || !(membership.user as User | null))
+                throw new ConflictException("Invitation revoked");
+            const role = membership.roles?.find((r) => r.name === "invited");
+            if (
+                !role ||
+                membership.roles?.length !== 1 ||
+                !membership.userId ||
+                membership.user.blocked ||
+                (membership.userId !== user.id &&
+                    (membership.user.authProviderUserId ||
+                        membership.user.auth0UserId))
+            ) {
+                throw new ConflictException("Invalid invitation membership");
+            }
+            const organisationId = membership.organisationId;
+            await manager.findOneOrFail(Organisation, {
+                where: {id: organisationId},
+                lock: {mode: "pessimistic_write"},
+            });
+            const now = new Date();
+            const claimed = await invitations.update(
+                {
+                    id: invitation.id,
+                    acceptedOn: IsNull(),
+                    deletedDate: IsNull(),
+                    expiresOn: MoreThan(now),
+                },
+                {acceptedOn: now}
+            );
+            if (
+                claimed.affected !== 1 ||
+                (await manager.existsBy(OrganisationMembership, {
+                    organisationId,
+                    userId: user.id,
+                    id: Not(membership.id),
+                }))
+            )
+                throw new ConflictException(
+                    "Invitation already used or user already a member"
+                );
+            const moved = await manager.update(
+                OrganisationMembership,
+                {
+                    id: membership.id,
+                    userId: membership.userId,
+                    deletedDate: IsNull(),
+                },
+                {userId: user.id}
+            );
+            const promoted = await manager.update(
+                MembershipRole,
+                {id: role.id, name: Roles.invited},
+                {name: Roles.member}
+            );
+            if (moved.affected !== 1 || promoted.affected !== 1)
+                throw new ConflictException();
+            if (
+                membership.userId !== user.id &&
+                !(await manager.existsBy(OrganisationMembership, {
+                    userId: membership.userId,
+                }))
+            ) {
+                await manager.softDelete(User, {
+                    id: membership.userId,
+                    auth0UserId: IsNull(),
+                    authProviderUserId: IsNull(),
+                });
+            }
+            return true;
+        });
+    }
 
     async getOneActiveInvitation(invitationCode: string) {
         return this.invitationRepository.findOne({
@@ -107,8 +203,7 @@ export class InvitationService {
         if (
             existingMemberships.some((m) =>
                 m.invitations?.some(
-                    (mi) =>
-                        mi.acceptedOn === undefined && mi.expiresOn > new Date()
+                    (mi) => mi.acceptedOn == null && mi.expiresOn > new Date()
                 )
             )
         ) {
@@ -185,7 +280,7 @@ export class InvitationService {
             const foundInvitation = retrievedMembership.invitations?.find(
                 (invitation) =>
                     invitation.expiresOn > new Date() &&
-                    invitation.acceptedOn === undefined
+                    invitation.acceptedOn == null
             );
 
             if (!foundInvitation) {
@@ -226,16 +321,13 @@ export class InvitationService {
             }`
         );
 
-        // if it gets to here we have a queued invitation
-        validInvitation.notificationSent = new Date();
-
-        const savedInvitation =
-            await this.invitationRepository.save(validInvitation);
-        // we need to return the membership with the invitation
-        // torm doesn't like if we just assign and return so get it again
-        const fullInvitation = await this.invitationRepository.findOne({
+        // Do not overwrite an acceptance or revocation during email delivery.
+        await this.invitationRepository.update(validInvitation.id, {
+            notificationSent: new Date(),
+        });
+        return this.invitationRepository.findOneOrFail({
             where: {
-                id: savedInvitation.id,
+                id: validInvitation.id,
             },
             relations: {
                 organisationMembership: {
@@ -244,8 +336,6 @@ export class InvitationService {
                 },
             },
         });
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        return fullInvitation!;
     }
 
     private async canManageInvitationsForThisOrg(parameters: {
@@ -269,8 +359,8 @@ export class InvitationService {
             await this.orgMembershipRepository.findOneOrFail({
                 where: {
                     organisation: {
-                        id: orgId,
-                        uuid: orgUuid,
+                        ...(orgId === undefined ? {} : {id: orgId}),
+                        ...(orgUuid === undefined ? {} : {uuid: orgUuid}),
                     },
                     user: {
                         id: user.id,

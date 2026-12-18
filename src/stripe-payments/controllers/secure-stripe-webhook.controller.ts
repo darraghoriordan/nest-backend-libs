@@ -47,7 +47,6 @@ export class SecureStripeWebhookController {
             "delayed",
             "completed",
             "failed",
-            "paused",
         ]);
     }
 

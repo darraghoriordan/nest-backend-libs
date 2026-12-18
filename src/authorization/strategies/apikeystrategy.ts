@@ -37,13 +37,11 @@ export class ApiKeyStrategy extends PassportStrategy(HeaderAPIKeyStrategy) {
             const foundUser =
                 await this.userValidationService.findUserByApiKey(apiKey);
 
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-            if (!foundUser || foundUser === null) {
+            if (!foundUser) {
                 done(new Error("Invalid API key"));
+                return;
             }
-
-            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-            done(undefined, foundUser!);
+            done(undefined, foundUser);
         } catch (error) {
             done(error as Error);
         }

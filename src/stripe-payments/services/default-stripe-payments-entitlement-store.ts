@@ -31,16 +31,6 @@ export class DefaultStripePaymentsEntitlementStore implements StripePaymentsEnti
         await this.subscriptionService.save(input);
     }
 
-    revokeCustomerPayments(
-        customerId: string,
-        input: StripePaymentsRevocationInput
-    ): Promise<void> {
-        return this.subscriptionService.revokeCustomerPayments(
-            customerId,
-            input
-        );
-    }
-
     revokePayment(
         paymentSystemTransactionId: string,
         input: StripePaymentsRevocationInput

@@ -7,4 +7,4 @@ export {OrganisationSummaryDto} from "../user/dto/organisation-summary.dto.js";
 export {UserApiKeyModule} from "../user-api-key/user-apikey.module.js";
 export {UserApiKeyService} from "../user-api-key/user-apikey.service.js";
 export {UserApiKeyController} from "../user-api-key/user-apikey.controller.js";
-export {UserApiKey} from "../user-api-key/userApiKey.entity.js";
+export {UserApiKey, IssuedApiKey} from "../user-api-key/userApiKey.entity.js";

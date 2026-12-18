@@ -1,3 +1,5 @@
+For v8, first follow the [database and authentication migration steps](README.md#upgrading-to-v8).
+
 # Upgrade Guide: Migrating to forRootAsync Configuration
 
 This guide helps you migrate from environment variable-based configuration to the new `forRootAsync` pattern.
@@ -281,14 +283,14 @@ InvitationModule.forRootAsync({
 
 ### 5. Database modules (unchanged)
 
-`PostgresDatabaseModule` and `SqliteDatabaseModule` still use environment variables and are imported the same way:
+`PostgresDatabaseModule` and `SqliteDatabaseModule` read environment variables. In v8, call the selected module’s `forRoot()` method:
 
 ```typescript
 import { DatabaseModule } from '@darraghor/nest-backend-libs';
 
 @Module({
   imports: [
-    DatabaseModule, // Still uses env vars
+    DatabaseModule.forRoot(),
   ],
 })
 ```

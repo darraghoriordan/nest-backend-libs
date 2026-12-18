@@ -2,7 +2,6 @@ import {DynamicModule, Module} from "@nestjs/common";
 import {AuthClientConfigurationService} from "./AuthClientConfigurationService.js";
 import {AuthZClientService} from "./authz.service.js";
 import {AuthzClientProvider as AuthZClientProvider} from "./AuthzClientProvider.js";
-import {AuthzUserInfoProvider} from "./AuthzUserInfoProvider.js";
 import {
     AUTHZ_CLIENT_MODULE_OPTIONS,
     AuthzClientModuleAsyncOptions,
@@ -31,7 +30,6 @@ export class AuthzClientModule {
                 AuthClientConfigurationService,
                 AuthZClientProvider,
                 AuthZClientService,
-                AuthzUserInfoProvider,
             ],
             exports: [AuthZClientService],
         };

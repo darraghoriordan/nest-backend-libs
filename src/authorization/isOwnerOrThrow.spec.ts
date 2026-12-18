@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {UnauthorizedException} from "@nestjs/common";
-import {isOwnerOrThrow} from "./isOwnerOrThrow";
+import {isOwnerOrThrow} from "./isOwnerOrThrow.js";
 
 describe("isOwnerOrThrow", () => {
     const ownerUuid = "owner-uuid-123";

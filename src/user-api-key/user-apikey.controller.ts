@@ -17,7 +17,7 @@ import {
 } from "@nestjs/swagger";
 import {RequestWithUser} from "../authorization/models/RequestWithUser.js";
 import {BooleanResult} from "../root-app/dtos/boolean-result.js";
-import {UserApiKey} from "./userApiKey.entity.js";
+import {IssuedApiKey, UserApiKey} from "./userApiKey.entity.js";
 import {UserApiKeyService} from "./user-apikey.service.js";
 import CreateApiKeyDto from "./CreateApiKeyDto.js";
 import {ClaimsAuthorisationGuard} from "../authorization/guards/ClaimsAuthorisationGuard.js";
@@ -42,10 +42,9 @@ export class UserApiKeyController {
     }
 
     @Put(":uuid")
-     
     @MandatoryUserClaims("modify:all")
     @ApiOperation({tags: ["SuperPower"]})
-    @ApiOkResponse({type: UserApiKey})
+    @ApiOkResponse({type: IssuedApiKey})
     async generateNewKey(
         @Param("uuid") uuid: string,
         @Request() request: RequestWithUser
@@ -59,7 +58,7 @@ export class UserApiKeyController {
     @Post()
     @MandatoryUserClaims("modify:all")
     @ApiOperation({tags: ["SuperPower"]})
-    @ApiOkResponse({type: UserApiKey})
+    @ApiOkResponse({type: IssuedApiKey})
     async update(
         @Body() createKeyDto: CreateApiKeyDto,
         @Request() request: RequestWithUser

@@ -1,7 +1,6 @@
 import {DynamicModule, Module} from "@nestjs/common";
 import {PassportModule} from "@nestjs/passport";
 import {TypeOrmModule} from "@nestjs/typeorm";
-import {Invitation} from "../invitations/entities/invitation.entity.js";
 import {User} from "../user/entities/user.entity.js";
 import {
     BETTER_AUTHZ_MODULE_OPTIONS,
@@ -31,7 +30,7 @@ export class BetterAuthzModule {
             imports: [
                 ...(options.imports ?? []),
                 PassportModule.register({defaultStrategy: "jwt"}),
-                TypeOrmModule.forFeature([User, Invitation]),
+                TypeOrmModule.forFeature([User]),
             ],
             providers: [
                 {

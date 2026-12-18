@@ -3,7 +3,7 @@ import {RedisOptions, Transport} from "@nestjs/microservices";
 import {ApiOkResponse, ApiTags} from "@nestjs/swagger";
 import {
     HealthCheckService,
-    HttpHealthIndicator,
+    FetchHealthIndicator,
     HealthCheck,
     HealthCheckResult,
     TypeOrmHealthIndicator,
@@ -15,7 +15,7 @@ import {
 export class HealthController {
     constructor(
         private health: HealthCheckService,
-        private http: HttpHealthIndicator,
+        private http: FetchHealthIndicator,
         private database: TypeOrmHealthIndicator,
         private microservice: MicroserviceHealthIndicator
     ) {}

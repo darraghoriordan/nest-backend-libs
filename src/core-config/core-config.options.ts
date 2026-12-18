@@ -12,6 +12,7 @@ export interface CoreModuleOptions {
     nodeEnv: string;
     bullQueueHost: string;
     shouldGenerateSwagger: boolean;
+    apiClient?: {output: string; packageName: string};
     shouldAutomaticallyInstallApiModels: boolean;
     shouldUseNestCors: boolean;
     globalPrefix?: string;

@@ -22,6 +22,10 @@ export class CoreConfigurationService extends ValidatedConfigurationService {
         super();
     }
 
+    get apiClient() {
+        return this.options.apiClient;
+    }
+
     @IsDefined()
     @IsBoolean()
     get shouldGenerateSwagger(): boolean {

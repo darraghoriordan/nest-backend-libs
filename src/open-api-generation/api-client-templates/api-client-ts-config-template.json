@@ -1,9 +1,11 @@
 {
     "compilerOptions": {
         "declaration": true,
-        "target": "es6",
-        "module": "commonjs",
-        "moduleResolution": "node",
+        "target": "ES2022",
+        "module": "NodeNext",
+        "moduleResolution": "NodeNext",
+        "strict": false,
+        "rootDir": "src",
         "outDir": "dist",
         "typeRoots": ["node_modules/@types"]
     },

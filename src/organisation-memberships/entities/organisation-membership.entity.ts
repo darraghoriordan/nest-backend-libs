@@ -61,7 +61,6 @@ export class OrganisationMembership {
     public organisationId!: number;
 
     @OneToMany(() => Invitation, (inv) => inv.organisationMembership, {
-        eager: true,
         nullable: true,
         cascade: ["insert", "update"],
     })

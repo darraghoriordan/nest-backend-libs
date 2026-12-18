@@ -4,6 +4,7 @@ import {
     Get,
     Param,
     Post,
+    Request,
     Query,
     UseGuards,
 } from "@nestjs/common";
@@ -13,6 +14,7 @@ import {
     ApiOperation,
     ApiTags,
 } from "@nestjs/swagger";
+import type {RequestWithUser} from "../../authorization/models/RequestWithUser.js";
 import {ClaimsAuthorisationGuard} from "../../authorization/guards/ClaimsAuthorisationGuard.js";
 import {DefaultAuthGuard} from "../../authorization/guards/DefaultAuthGuard.js";
 import {MandatoryUserClaims} from "../../authorization/guards/MandatoryUserClaims.decorator.js";
@@ -38,14 +40,16 @@ export class SecureStripeEventsController {
     }
 
     @Post(":eventId/replay")
-    @UseGuards(DefaultAuthGuard, ClaimsAuthorisationGuard)
-    @MandatoryUserClaims("read:all")
+    @MandatoryUserClaims("modify:all")
     @ApiOperation({tags: ["SuperPower"]})
     @ApiOkResponse({type: Object})
-    replay(@Param("eventId") eventId: string): Promise<void> {
+    replay(
+        @Param("eventId") eventId: string,
+        @Request() request: RequestWithUser
+    ): Promise<void> {
         if (!/^evt_[A-Za-z0-9]+$/.test(eventId)) {
             throw new BadRequestException("Invalid Stripe event ID");
         }
-        return this.eventService.replay(eventId);
+        return this.eventService.replay(eventId, request.user.uuid);
     }
 }

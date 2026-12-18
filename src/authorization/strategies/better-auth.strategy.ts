@@ -31,14 +31,8 @@ export class BetterAuthStrategy extends PassportStrategy(Strategy, "jwt") {
                 return;
             }
 
-            const invitationId =
-                typeof request.query.invitationId === "string"
-                    ? request.query.invitationId
-                    : undefined;
-            const user: RequestUser = await this.userValidation.validateUser(
-                profile,
-                invitationId
-            );
+            const user: RequestUser =
+                await this.userValidation.validateUser(profile);
             this.success(user);
         } catch (error) {
             this.logger.warn("Better Auth session validation failed");

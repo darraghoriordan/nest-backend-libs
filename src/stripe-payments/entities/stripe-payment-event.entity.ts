@@ -49,6 +49,12 @@ export class StripeCheckoutEvent {
     @Column({nullable: true, type: "timestamptz"})
     processedAt?: Date;
 
+    @Column({nullable: true, type: "uuid"})
+    lastReplayedBy?: string;
+
+    @Column({nullable: true, type: "timestamptz"})
+    lastReplayedAt?: Date;
+
     @Column({default: 0})
     processingAttempts!: number;
 

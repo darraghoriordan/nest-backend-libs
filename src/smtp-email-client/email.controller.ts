@@ -43,7 +43,6 @@ export class EmailClientController {
             "delayed",
             "completed",
             "failed",
-            "paused",
         ]);
 
         return jobs.map((job) => {

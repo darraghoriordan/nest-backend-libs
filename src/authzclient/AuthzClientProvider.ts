@@ -1,16 +1,12 @@
-import {AuthenticationClient} from "auth0";
-
+import {AuthClient} from "@auth0/auth0-auth-js";
 import {AuthClientConfigurationService} from "./AuthClientConfigurationService.js";
-import type {AuthenticationClientOptions} from "auth0";
+
 export const AuthzClientProvider = {
     provide: "AuthzClient",
-    useFactory: (config: AuthClientConfigurationService) => {
-        const options: AuthenticationClientOptions = {
+    useFactory: (config: AuthClientConfigurationService) =>
+        new AuthClient({
             domain: config.auth0Domain,
-            clientId: config.auth0Domain,
-        };
-
-        return new AuthenticationClient(options);
-    },
+            clientId: config.auth0ClientId,
+        }),
     inject: [AuthClientConfigurationService],
 };

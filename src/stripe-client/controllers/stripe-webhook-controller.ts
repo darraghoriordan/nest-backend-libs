@@ -56,7 +56,6 @@ export class StripeWebhookController {
             "delayed",
             "completed",
             "failed",
-            "paused",
         ]);
 
         return jobs.map((job) => {

@@ -41,6 +41,10 @@ export class StripeCheckoutAttempt {
     @ApiPropertyOptional()
     stripeSessionId?: string;
 
+    @Index({unique: true})
+    @Column({nullable: true, length: 255})
+    stripePaymentIntentId?: string;
+
     @Column({nullable: true, type: "text"})
     @ApiPropertyOptional()
     stripeSessionUrl?: string;
